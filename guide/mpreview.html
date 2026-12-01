@@ -12,8 +12,9 @@ iframe{width:375px;height:812px;border:0;background:#fff;box-shadow:0 10px 34px 
 <div class="wrap"><iframe id="f" src="https://sechaboo.github.io/guide/"></iframe></div>
 <script>
 var q=new URLSearchParams(location.search), f=document.getElementById('f');
-var to=q.get('to'), h=q.get('h');
+var to=q.get('to'), h=q.get('h'), y=q.get('y');
 if(to) f.src='https://sechaboo.github.io/guide/#'+to;
 if(h) f.style.height=h+'px';
+if(y) f.style.marginTop='-'+y+'px';
 </script>
 </body></html>
