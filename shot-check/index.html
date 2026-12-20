@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>세차 촬영 체크리스트</title>
+<style>
+  :root {
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F3F4F6;
+    --text: #111214;
+    --quiet: #6B7078;
+    --faint: #9AA0A8;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --green: #16A34A;
+    --green-bg: rgb(22 163 74 / .12);
+    --amber: #D97706;
+    --amber-bg: rgb(217 119 6 / .14);
+    --red: #DC2626;
+    --red-bg: rgb(220 38 38 / .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .07);
+      --text: #F4F5F7;
+      --quiet: #B6BAC4;
+      --faint: #7E8490;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --green: #4ADE80;
+      --green-bg: rgb(74 222 128 / .15);
+      --amber: #FBBF24;
+      --amber-bg: rgb(251 191 36 / .16);
+      --red: #F87171;
+      --red-bg: rgb(248 113 113 / .16);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: Pretendard, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 16px 16px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--card);
+    border-radius: 20px;
+    padding: 18px;
+  }
+  .hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+    color: #FFFFFF;
+    overflow: hidden;
+  }
+  .hero-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .hero-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .hero-sub {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: rgb(255 255 255 / .72);
+  }
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .stat-box {
+    background: rgb(255 255 255 / .12);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .stat-label {
+    font-size: 12px;
+    color: rgb(255 255 255 / .72);
+  }
+  .stat-val {
+    margin-top: 2px;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  .stat-val span {
+    font-size: 13px;
+    font-weight: 500;
+    color: rgb(255 255 255 / .72);
+  }
+  .bar-track {
+    margin-top: 14px;
+    height: 6px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / .2);
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    background: #FFFFFF;
+    border-radius: 999px;
+    width: 0%;
+    transition: width 180ms ease-out;
+  }
+  .meta-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .meta-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  input[type="text"] {
+    appearance: none;
+    border: none;
+    background: var(--fill);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 15px;
+    border-radius: 12px;
+    padding: 11px 14px;
+    min-height: 44px;
+    width: 100%;
+    outline: none;
+  }
+  input[type="text"]:focus {
+    box-shadow: 0 0 0 2px var(--key);
+  }
+  input[type="text"]::placeholder {
+    color: var(--faint);
+  }
+  .chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .chip {
+    appearance: none;
+    border: none;
+    background: var(--fill);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 14px;
+    min-height: 44px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform 120ms ease-out, opacity 120ms ease-out;
+  }
+  .chip:active, .btn:active, .slot-btn:active {
+    transform: scale(.97);
+  }
+  .chip.active {
+    background: var(--key);
+    color: var(--on-key);
+  }
+  .reset-wrap {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+  }
+  .btn-ghost {
+    appearance: none;
+    border: none;
+    background: var(--fill);
+    color: var(--quiet);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 12px;
+    min-height: 44px;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+  .btn-danger {
+    background: var(--red-bg);
+    color: var(--red);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  @media (min-width: 640px) {
+    .grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  .shot-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .shot-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .shot-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .shot-tip {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--quiet);
+  }
+  .shot-example {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--text);
+    background: var(--fill);
+    padding: 6px 10px;
+    border-radius: 8px;
+    line-height: 1.4;
+  }
+  .badge {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .badge-idle { background: var(--fill); color: var(--quiet); }
+  .badge-wait { background: var(--amber-bg); color: var(--amber); }
+  .badge-done { background: var(--green-bg); color: var(--green); }
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .slot-btn {
+    position: relative;
+    border: none;
+    background: var(--fill);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 0;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    transition: transform 120ms ease-out;
+  }
+  .file-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .slot-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .slot-tag {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: rgb(17 18 20 / .72);
+    color: #FFFFFF;
+  }
+  .slot-empty-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--quiet);
+  }
+  .shot-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .btn {
+    appearance: none;
+    border: none;
+    background: var(--key);
+    color: var(--on-key);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 14px;
+    min-height: 44px;
+    border-radius: 12px;
+    cursor: pointer;
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-decoration: none;
+    transition: transform 120ms ease-out, opacity 120ms ease-out;
+  }
+  .btn[disabled] {
+    opacity: .35;
+    cursor: default;
+    transform: none;
+  }
+  .btn-sub {
+    background: var(--fill);
+    color: var(--text);
+    flex: 0 0 auto;
+  }
+  .glyph {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+  }
+  .footer-note {
+    text-align: center;
+    font-size: 12px;
+    color: var(--quiet);
+    padding: 4px 0 8px;
+  }
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgb(0 0 0 / .65);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 50;
+  }
+  .modal.open { display: flex; }
+  .modal-card {
+    background: var(--card);
+    border-radius: 20px;
+    padding: 16px;
+    max-width: 480px;
+    width: 100%;
+    box-shadow: 0 8px 28px rgb(0 0 0 / .14);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal-card img {
+    width: 100%;
+    border-radius: 12px;
+    display: block;
+    -webkit-touch-callout: default;
+  }
+  .modal-hint {
+    font-size: 13px;
+    color: var(--quiet);
+    margin: 0;
+    text-align: center;
+  }
+  .modal-actions { flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="card hero">
+    <div class="hero-top">
+      <div>
+        <h1 class="hero-title">세차 전·후 12컷 프리미엄 체크</h1>
+        <p class="hero-sub" id="heroSub">외장·틈새·실내 디테일까지 빠진 후 사진이 바로 보여요</p>
+      </div>
+    </div>
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="stat-label">작업 전</div>
+        <div class="stat-val" id="beforeStat">0 <span>/ 12</span></div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">작업 후</div>
+        <div class="stat-val" id="afterStat">0 <span>/ 12</span></div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">콜라주 가능</div>
+        <div class="stat-val" id="pairStat">0 <span>쌍</span></div>
+      </div>
+    </div>
+    <div class="bar-track"><div class="bar-fill" id="progressBar"></div></div>
+  </section>
+
+  <section class="card meta-card">
+    <div class="meta-row">
+      <input type="text" id="carName" placeholder="차종 · 지역 (예: 그랜저 IG · 창원 공단)">
+    </div>
+    <div class="meta-row">
+      <div class="chips">
+        <button type="button" class="chip" data-mode="pickup">픽업 디테일링</button>
+        <button type="button" class="chip" data-mode="waterless">출장세차</button>
+        <button type="button" class="chip" id="waitOnlyBtn">후 사진 남음만</button>
+      </div>
+      <div class="reset-wrap">
+        <button type="button" class="btn-ghost" id="resetBtn">새 차량</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid" id="shotGrid"></section>
+
+  <div class="footer-note">사진은 폰 안에만 임시 보관되고 새 차량을 누르면 깔끔하게 비워져요.</div>
+</div>
+
+<div class="modal" id="previewModal">
+  <div class="modal-card">
+    <img id="previewImg" alt="전후 콜라주 미리보기">
+    <p class="modal-hint">이미지를 길게 눌러 '사진 앱에 저장'하거나 아래 버튼을 누르세요.</p>
+    <div class="shot-actions modal-actions">
+      <button type="button" class="btn" id="shareBtn">공유 시트로 저장</button>
+      <a class="btn btn-sub" id="saveLink" download="collage.jpg" href="#">이미지 저장</a>
+      <button type="button" class="btn btn-sub" id="closeModalBtn">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SHOTS = [
+  { id: 'front', title: '1. 전면 전체 (외장)', tip: '차종·색상·전면 벌레/먼지', ex: '예시: 정면 2~3걸음 뒤, 엠블럼·헤드램프 수평 맞춰 촬영' },
+  { id: 'rear', title: '2. 후면 · 테일램프 (외장)', tip: '후면 전체·배기구 주변', ex: '예시: 트렁크 닫고 뒤쪽 45° 대각선에서 측면 라인까지' },
+  { id: 'wheel', title: '3. 휠 · 타이어 (외장)', tip: '브레이크 분진·갈변·드레싱', ex: '예시: 무릎 낮춰 휠 정면 꽉 차게, 타이어 옆면까지' },
+  { id: 'hood', title: '4. 본넷 · 도장 근접 (외장)', tip: '철분·스월·자연광 반사', ex: '예시: 비스듬히 45° 내려다보며 천장/하늘 반사가 비치게' },
+  { id: 'roof', title: '5. 루프 · 샤크핀 (외장)', tip: '물때·수액·철분 고착 부위', ex: '예시: 뒤쪽 C필러 위에서 샤크핀과 루프 몰딩이 같이 나오게' },
+  { id: 'glass', title: '6. 앞/뒷유리 · 야외 마감 (외장)', tip: '유막 제거 시야·자연광 완성', ex: '예시: 와이퍼 세우거나 내린 상태에서 유리 투명도 보이게' },
+  { id: 'hinge', title: '7. 도어 힌지 · 사이드 틈새 (틈새)', tip: '남들 안 닦는 틈새 차별화', ex: '예시: 앞문 활짝 열고 힌지·하단 도어스커프 경계 근접' },
+  { id: 'trunk', title: '8. 트렁크 웨더스트립 (틈새)', tip: '고무 몰딩·경첩 묵은 먼지', ex: '예시: 트렁크 열고 좌/우 물빠짐 홈과 고무 몰딩 위에서 아래로' },
+  { id: 'door', title: '9. 운전석 도어트림 · 스위치 (실내)', tip: '손때·거품 브러싱·가죽 케어', ex: '예시: 문 열고 윈도우 스위치·팔걸이 가죽 결이 보이게 45°' },
+  { id: 'steering', title: '10. 핸들 · 계기판 · 송풍구 (실내)', tip: '핸들 유분·먼지·송풍구 틈', ex: '예시: 운전석 시트 뒤로 밀고 핸들 엠블럼과 송풍구 한 컷에' },
+  { id: 'console', title: '11. 1열 시트 · 센터콘솔 (실내)', tip: '컵홀더·기어노브·시트 주름', ex: '예시: 조수석 문 열고 기어박스~1열 시트 옆면이 한눈에 보이게' },
+  { id: 'rear_seat', title: '12. 2열 시트 · 발매트 (실내)', tip: '뒷좌석 먼지·발매트 정돈', ex: '예시: 2열 문 열고 매트 바닥부터 등받이까지 넓게 한 컷' }
+];
+
+const ICON_CAMERA = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><path d="M12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>';
+const ICON_DOWNLOAD = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>';
+
+const K_CAR = 'shotcheck_car_v1';
+const K_MODE = 'shotcheck_mode_v1';
+const DB_NAME = 'sechaboo_shotcheck_db';
+const STORE = 'photos';
+
+let db = null;
+let photos = {}; // key: `${id}_${side}` -> dataUrl
+let pendingTarget = null;
+let waitOnly = false;
+let resetConfirm = false;
+let resetTimer = null;
+
+function openDB() {
+  return new Promise((resolve) => {
+    if (!window.indexedDB) { resolve(null); return; }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(null);
+  });
+}
+
+function loadAllPhotos() {
+  return new Promise((resolve) => {
+    if (!db) { resolve({}); return; }
+    const tx = db.transaction(STORE, 'readonly');
+    const store = tx.objectStore(STORE);
+    const out = {};
+    const req = store.openCursor();
+    req.onsuccess = (e) => {
+      const cur = e.target.result;
+      if (cur) { out[cur.key] = cur.value; cur.continue(); }
+      else resolve(out);
+    };
+    req.onerror = () => resolve({});
+  });
+}
+
+function savePhoto(key, dataUrl) {
+  photos[key] = dataUrl;
+  if (!db) return;
+  const tx = db.transaction(STORE, 'readwrite');
+  tx.objectStore(STORE).put(dataUrl, key);
+}
+
+function clearAllPhotos() {
+  photos = {};
+  if (!db) return;
+  const tx = db.transaction(STORE, 'readwrite');
+  tx.objectStore(STORE).clear();
+}
+
+function resizeImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const maxSide = 1400;
+      let w = img.width, h = img.height;
+      if (w > maxSide || h > maxSide) {
+        if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
+        else { w = Math.round(w * maxSide / h); h = maxSide; }
+      }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('image_load_failed'));
+    };
+    img.src = url;
+  });
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function drawCover(ctx, img, x, y, w, h) {
+  const ir = img.width / img.height;
+  const br = w / h;
+  let sx = 0, sy = 0, sw = img.width, sh = img.height;
+  if (ir > br) {
+    sw = img.height * br;
+    sx = (img.width - sw) / 2;
+  } else {
+    sh = img.width / br;
+    sy = (img.height - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
+
+let lastCollageBlob = null;
+let lastCollageName = 'collage.jpg';
+
+async function makeCollage(shot) {
+  const bSrc = photos[shot.id + '_before'];
+  const aSrc = photos[shot.id + '_after'];
+  if (!bSrc || !aSrc) return;
+  const [bImg, aImg] = await Promise.all([loadImage(bSrc), loadImage(aSrc)]);
+  const W = 1280, H = 760, GAP = 10;
+  const halfW = (W - GAP) / 2;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+  drawCover(ctx, bImg, 0, 0, halfW, H);
+  drawCover(ctx, aImg, halfW + GAP, 0, halfW, H);
+
+  function drawBadge(text, x, y, bg) {
+    ctx.font = '700 26px Pretendard, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const bw = tw + 34, bh = 46;
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, 10);
+    else ctx.rect(x, y, bw, bh);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 17, y + bh / 2 + 1);
+  }
+  drawBadge('BEFORE', 24, 24, 'rgba(17,18,20,0.78)');
+  drawBadge('AFTER', halfW + GAP + 24, 24, 'rgba(22,163,74,0.92)');
+
+  const car = (document.getElementById('carName').value || '').trim();
+  if (car) {
+    ctx.font = '600 22px Pretendard, sans-serif';
+    const label = '세차를부탁해 · ' + car;
+    const lw = ctx.measureText(label).width + 32;
+    ctx.fillStyle = 'rgba(17,18,20,0.68)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(W - lw - 20, H - 58, lw, 38, 10);
+    else ctx.rect(W - lw - 20, H - 58, lw, 38);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, W - lw - 4, H - 38);
+  }
+
+  const dataUrl = c.toDataURL('image/jpeg', 0.88);
+  lastCollageName = `collage_${shot.id}.jpg`;
+  const bin = atob(dataUrl.split(',')[1]);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  lastCollageBlob = new Blob([arr], { type: 'image/jpeg' });
+
+  document.getElementById('previewImg').src = dataUrl;
+  const saveLink = document.getElementById('saveLink');
+  saveLink.href = dataUrl;
+  saveLink.download = lastCollageName;
+  const shareBtn = document.getElementById('shareBtn');
+  shareBtn.style.display = navigator.share ? '' : 'none';
+  document.getElementById('previewModal').classList.add('open');
+}
+
+function render() {
+  let bCnt = 0, aCnt = 0, pCnt = 0;
+  const grid = document.getElementById('shotGrid');
+  grid.innerHTML = '';
+
+  SHOTS.forEach((shot) => {
+    const b = photos[shot.id + '_before'];
+    const a = photos[shot.id + '_after'];
+    if (b) bCnt++;
+    if (a) aCnt++;
+    if (b && a) pCnt++;
+  });
+
+  const visibleShots = waitOnly
+    ? SHOTS.filter(s => photos[s.id + '_before'] && !photos[s.id + '_after'])
+    : SHOTS;
+
+  if (waitOnly && visibleShots.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'card';
+    empty.style.textAlign = 'center';
+    empty.style.color = 'var(--quiet)';
+    empty.style.fontSize = '14px';
+    empty.textContent = bCnt === 0
+      ? '아직 찍은 작업 전 사진이 없어요.'
+      : '남은 후 사진이 없어요! 출고 준비 완료입니다.';
+    grid.appendChild(empty);
+  }
+
+  visibleShots.forEach((shot) => {
+    const b = photos[shot.id + '_before'];
+    const a = photos[shot.id + '_after'];
+
+    let badgeClass = 'badge-idle', badgeText = '미촬영';
+    if (b && a) { badgeClass = 'badge-done'; badgeText = '전·후 완료'; }
+    else if (b && !a) { badgeClass = 'badge-wait'; badgeText = '후 사진 남음'; }
+    else if (!b && a) { badgeClass = 'badge-wait'; badgeText = '전 사진 없음'; }
+
+    const card = document.createElement('article');
+    card.className = 'card shot-card';
+    card.innerHTML = `
+      <div class="shot-head">
+        <div>
+          <h2 class="shot-title">${shot.title}</h2>
+          <p class="shot-tip">${shot.tip}</p>
+        </div>
+        <span class="badge ${badgeClass}">${badgeText}</span>
+      </div>
+      <div class="shot-example">${shot.ex}</div>
+      <div class="pair">
+        <label class="slot-btn" for="in_${shot.id}_before">
+          ${b ? `<img src="${b}" alt="전 사진">` : `${ICON_CAMERA}<span class="slot-empty-label">작업 전</span>`}
+          <span class="slot-tag">BEFORE</span>
+          <input class="file-hidden" id="in_${shot.id}_before" type="file" accept="image/*" data-key="${shot.id}_before">
+        </label>
+        <label class="slot-btn" for="in_${shot.id}_after">
+          ${a ? `<img src="${a}" alt="후 사진">` : `${ICON_CAMERA}<span class="slot-empty-label">작업 후</span>`}
+          <span class="slot-tag">AFTER</span>
+          <input class="file-hidden" id="in_${shot.id}_after" type="file" accept="image/*" data-key="${shot.id}_after">
+        </label>
+      </div>
+      <div class="shot-actions">
+        <button type="button" class="btn" data-collage="${shot.id}" ${b && a ? '' : 'disabled'}>
+          ${ICON_DOWNLOAD}콜라주 저장
+        </button>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  document.getElementById('beforeStat').innerHTML = `${bCnt} <span>/ 12</span>`;
+  document.getElementById('afterStat').innerHTML = `${aCnt} <span>/ 12</span>`;
+  document.getElementById('pairStat').innerHTML = `${pCnt} <span>쌍</span>`;
+  document.getElementById('progressBar').style.width = `${Math.round(((bCnt + aCnt) / 24) * 100)}%`;
+
+  const waitCnt = SHOTS.filter(s => photos[s.id + '_before'] && !photos[s.id + '_after']).length;
+  const sub = document.getElementById('heroSub');
+  if (waitCnt > 0) sub.textContent = `지금 후 사진 ${waitCnt}컷만 마저 찍으면 출고 준비 끝!`;
+  else if (pCnt === 12) sub.textContent = '12컷 전·후 프리미엄 촬영이 전부 완료됐어요!';
+  else sub.textContent = '외장 6 · 틈새 2 · 실내 4, 작업 전부터 채워 주세요';
+}
+
+document.getElementById('shotGrid').addEventListener('click', (e) => {
+  const col = e.target.closest('[data-collage]');
+  if (col && !col.disabled) {
+    const shot = SHOTS.find(s => s.id === col.dataset.collage);
+    if (shot) makeCollage(shot);
+  }
+});
+
+document.getElementById('shotGrid').addEventListener('change', async (e) => {
+  const input = e.target.closest('input[type="file"][data-key]');
+  if (!input) return;
+  const file = input.files && input.files[0];
+  const key = input.dataset.key;
+  if (!file || !key) return;
+  try {
+    const dataUrl = await resizeImage(file);
+    savePhoto(key, dataUrl);
+    render();
+  } catch (_) {}
+});
+
+const carInput = document.getElementById('carName');
+carInput.value = localStorage.getItem(K_CAR) || '';
+carInput.addEventListener('input', () => {
+  localStorage.setItem(K_CAR, carInput.value);
+});
+
+function setMode(m) {
+  localStorage.setItem(K_MODE, m);
+  document.querySelectorAll('[data-mode]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === m);
+  });
+}
+setMode(localStorage.getItem(K_MODE) || 'pickup');
+document.querySelectorAll('[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => setMode(btn.dataset.mode));
+});
+
+const waitOnlyBtn = document.getElementById('waitOnlyBtn');
+waitOnlyBtn.addEventListener('click', () => {
+  waitOnly = !waitOnly;
+  waitOnlyBtn.classList.toggle('active', waitOnly);
+  render();
+});
+
+const resetBtn = document.getElementById('resetBtn');
+resetBtn.addEventListener('click', () => {
+  if (!resetConfirm) {
+    resetConfirm = true;
+    resetBtn.textContent = '한 번 더 누르면 초기화';
+    resetBtn.classList.add('btn-danger');
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+      resetConfirm = false;
+      resetBtn.textContent = '새 차량';
+      resetBtn.classList.remove('btn-danger');
+    }, 3000);
+    return;
+  }
+  resetConfirm = false;
+  clearTimeout(resetTimer);
+  resetBtn.textContent = '새 차량';
+  resetBtn.classList.remove('btn-danger');
+  carInput.value = '';
+  localStorage.setItem(K_CAR, '');
+  clearAllPhotos();
+  render();
+});
+
+document.getElementById('closeModalBtn').addEventListener('click', () => {
+  document.getElementById('previewModal').classList.remove('open');
+});
+document.getElementById('previewModal').addEventListener('click', (e) => {
+  if (e.target.id === 'previewModal') e.target.classList.remove('open');
+});
+document.getElementById('shareBtn').addEventListener('click', async () => {
+  if (!lastCollageBlob) return;
+  const file = new File([lastCollageBlob], lastCollageName, { type: 'image/jpeg' });
+  const saveLink = document.getElementById('saveLink');
+  if (!navigator.share) { saveLink.click(); return; }
+  try {
+    if (navigator.canShare && !navigator.canShare({ files: [file] })) { saveLink.click(); return; }
+    await navigator.share({ files: [file], title: '세차를부탁해 전후 콜라주' });
+  } catch (err) {
+    // 사용자가 공유 시트를 닫은 경우(AbortError)를 뺀 실패는 파일 저장으로 대체
+    if (!err || err.name !== 'AbortError') saveLink.click();
+  }
+});
+
+(async () => {
+  db = await openDB();
+  photos = await loadAllPhotos();
+  render();
+})();
+</script>
+</body>
+</html>
