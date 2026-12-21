@@ -311,6 +311,7 @@
   .book .btns .btn-copy svg{width:17px; height:17px; flex:0 0 auto}
   .book .btns .btn-copy:active{background:rgba(255,255,255,.12)}
   .book .btns .btn-copy.done{color:#8FE6FF; border-color:rgba(46,196,241,.55)}
+  .book .btnhint{margin:11px auto 0; max-width:420px; font-size:12.5px; line-height:1.55; color:#9FBBD4}
   .booklnk{display:flex; flex-wrap:wrap; justify-content:center; gap:7px; margin:16px 0 0}
   .booklnk a{display:inline-flex; align-items:center; min-height:40px; padding:0 14px; border-radius:999px;
     border:1px solid rgba(255,255,255,.28); font-size:13px; font-weight:700; color:#DCE8F3}
@@ -952,6 +953,7 @@
           <span class="copy-label">예약 문구 복사</span>
         </button>
       </div>
+      <p class="btnhint">문자예약을 누르면 예약 문구가 자동으로 복사돼요. 문자창에서 붙여넣어 주세요.</p>
       <div class="booklnk">
         <a href="https://blog.naver.com/sechabooo">블로그</a>
         <a href="https://litt.ly/sechaboo">링크 모음</a>
@@ -1236,7 +1238,7 @@
     if(!document.hidden) vids.forEach(function(v){ if(v.paused&&inView(v)) arm(v); });
   });
 
-  /* ── 문자예약: 플랫폼별 sms 링크 + 예약 문구 복사 ── */
+  /* ── 문자예약: 깨짐 없는 sms 링크 + 예약 문구 복사 ── */
   var SMS_NUM='01098148253';
   var SMS_BODY='[세차를부탁해 예약 문의]\n'
     +'- 희망 서비스: (프리미엄 워터리스 출장세차 / 픽업 디테일링)\n'
@@ -1257,58 +1259,75 @@
     +'\n'
     +'문자 보내주시면 가능한 빨리 답변드리겠습니다.';
 
-  /* iPhone·iPad·iPod: sms:번호&body= / 그 외: sms:번호?body= */
-  function isAppleMobile(){
-    var ua=navigator.userAgent||'';
-    if(/iPhone|iPad|iPod/i.test(ua)) return true;
-    return navigator.platform==='MacIntel' && navigator.maxTouchPoints>1; /* iPadOS 13+ */
-  }
-  /* encodeURIComponent가 남기는 ! ' ( ) * 도 RFC 5724 형식에 맞게 인코딩 */
-  function smsEncode(text){
-    return encodeURIComponent(text).replace(/[!'()*]/g,function(c){
-      return '%'+c.charCodeAt(0).toString(16).toUpperCase();
-    });
-  }
-  var smsHref='sms:'+SMS_NUM+(isAppleMobile()?'&body=':'?body=')+smsEncode(SMS_BODY);
-  Array.prototype.forEach.call(document.querySelectorAll('a[data-sms]'),function(a){
-    a.setAttribute('href',smsHref);
+  /* 긴 한글 본문을 sms: 링크에 퍼센트 인코딩해 넣으면 iOS Safari·인앱 브라우저에서
+     %EC%84%B8... 같은 인코딩 문자열이 그대로 보이거나 문구가 깨진다.
+     그래서 문자예약 링크는 번호만 깔끔한 sms:01098148253 으로 두고,
+     클릭 시 전체 예약 양식을 클립보드에 복사한 뒤 문자창에서 붙여넣게 한다. */
+  var SMS_HREF='sms:'+SMS_NUM;
+  var smsLinks=document.querySelectorAll('a[data-sms]');
+  Array.prototype.forEach.call(smsLinks,function(a){
+    a.setAttribute('href',SMS_HREF);
   });
 
   var toast=document.getElementById('toast'), toastTm=null;
-  function showToast(msg){
+  function showToast(msg,ms){
     if(!toast) return;
     toast.textContent=msg;
     toast.classList.add('show');
     clearTimeout(toastTm);
-    toastTm=setTimeout(function(){ toast.classList.remove('show'); },3000);
+    toastTm=setTimeout(function(){ toast.classList.remove('show'); },ms||3000);
+  }
+
+  /* iOS·인앱 웹뷰에서도 사용자 클릭 안에서 바로 동작하는 동기 복사 */
+  function legacyCopy(text){
+    var ta=document.createElement('textarea');
+    ta.value=text;
+    ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed; top:0; left:-9999px; width:1px; height:1px; padding:0; border:0; opacity:0; font-size:16px';
+    document.body.appendChild(ta);
+    var ok=false;
+    try{
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0,ta.value.length);
+      ok=document.execCommand('copy');
+      if(!ok && ta.contentEditable!==undefined){
+        ta.contentEditable='true';
+        ta.readOnly=false;
+        var range=document.createRange();
+        range.selectNodeContents(ta);
+        var sel=window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        ta.setSelectionRange(0,ta.value.length);
+        ok=document.execCommand('copy');
+      }
+    }catch(err){ ok=false; }
+    document.body.removeChild(ta);
+    try{ window.getSelection().removeAllRanges(); }catch(err){}
+    return ok;
   }
 
   function copyText(text){
-    function legacy(){
-      try{
-        var ta=document.createElement('textarea');
-        ta.value=text; ta.setAttribute('readonly','');
-        ta.style.cssText='position:fixed; top:0; left:0; width:1px; height:1px; padding:0; border:0; opacity:0';
-        document.body.appendChild(ta);
-        ta.select(); ta.setSelectionRange(0,ta.value.length);
-        var ok=document.execCommand('copy');
-        document.body.removeChild(ta);
-        if(!ok) throw new Error('copy failed');
-      }catch(err){ throw err; }
-    }
     if(navigator.clipboard && navigator.clipboard.writeText){
-      return navigator.clipboard.writeText(text).catch(function(){ legacy(); });
+      return navigator.clipboard.writeText(text).catch(function(){
+        if(legacyCopy(text)) return;
+        throw new Error('copy failed');
+      });
     }
-    try{ legacy(); return Promise.resolve(); }
-    catch(err){ return Promise.reject(err); }
+    try{
+      if(legacyCopy(text)) return Promise.resolve();
+    }catch(err){}
+    return Promise.reject(new Error('copy failed'));
   }
 
+  /* 예약 문구 복사 버튼: 전체 양식을 그대로 복사 */
   var copyBtn=document.getElementById('copyBody');
   if(copyBtn){
     var copyLabel=copyBtn.querySelector('.copy-label');
     copyBtn.addEventListener('click',function(){
       copyText(SMS_BODY).then(function(){
-        showToast('예약 문구를 복사했어요. 문자에 붙여넣어 주세요.');
+        showToast('예약 문구를 복사했어요! 문자창에 붙여넣어 주세요.');
         copyBtn.classList.add('done');
         if(copyLabel) copyLabel.textContent='복사 완료';
         clearTimeout(copyBtn._tm);
@@ -1321,6 +1340,27 @@
       });
     });
   }
+
+  /* 문자예약 버튼: 클릭한 그 순간 전체 양식을 복사하고,
+     깨지지 않는 sms:01098148253 링크로 문자 앱을 연다(기본 동작 유지). */
+  Array.prototype.forEach.call(smsLinks,function(a){
+    a.addEventListener('click',function(){
+      var ok=legacyCopy(SMS_BODY);
+      if(ok){
+        showToast('예약 문구를 복사했어요! 문자창에 붙여넣어 주세요.',5000);
+        return;
+      }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(SMS_BODY).then(function(){
+          showToast('예약 문구를 복사했어요! 문자창에 붙여넣어 주세요.',5000);
+        },function(){
+          showToast('복사가 안 됐어요. 문자창에 직접 입력해 주세요.',4000);
+        });
+      } else {
+        showToast('복사가 안 됐어요. 문자창에 직접 입력해 주세요.',4000);
+      }
+    });
+  });
 })();
 </script>
 </body>
