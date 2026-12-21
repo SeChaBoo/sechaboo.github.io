@@ -430,16 +430,17 @@
         <button type="button" class="chip" data-mode="pickup">픽업 디테일링</button>
         <button type="button" class="chip" data-mode="waterless">출장세차</button>
         <button type="button" class="chip" id="waitOnlyBtn">후 사진 남음만</button>
+        <button type="button" class="chip active" id="matteBtn">후 매트 보정</button>
       </div>
       <div class="reset-wrap">
-        <button type="button" class="btn-ghost" id="resetBtn">새 차량</button>
+        <button type="button" class="btn-ghost" id="resetBtn">전체 초기화</button>
       </div>
     </div>
   </section>
 
   <section class="grid" id="shotGrid"></section>
 
-  <div class="footer-note">사진은 폰 안에만 임시 보관되고 새 차량을 누르면 깔끔하게 비워져요.</div>
+  <div class="footer-note">열 때마다 자동으로 초기화돼요. 사진과 입력값은 저장되지 않고 바로 비워집니다.</div>
 </div>
 
 <div class="modal" id="previewModal">
@@ -476,56 +477,31 @@ const ICON_DOWNLOAD = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"
 const K_CAR = 'shotcheck_car_v1';
 const K_MODE = 'shotcheck_mode_v1';
 const DB_NAME = 'sechaboo_shotcheck_db';
-const STORE = 'photos';
 
-let db = null;
+// 사진은 메모리에만 임시 보관한다(저장하지 않음). 열 때마다·초기화 시 비워진다.
 let photos = {}; // key: `${id}_${side}` -> dataUrl
 let pendingTarget = null;
 let waitOnly = false;
+let matteAfter = true;
 let resetConfirm = false;
 let resetTimer = null;
 
-function openDB() {
-  return new Promise((resolve) => {
-    if (!window.indexedDB) { resolve(null); return; }
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const d = req.result;
-      if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => resolve(null);
-  });
-}
-
-function loadAllPhotos() {
-  return new Promise((resolve) => {
-    if (!db) { resolve({}); return; }
-    const tx = db.transaction(STORE, 'readonly');
-    const store = tx.objectStore(STORE);
-    const out = {};
-    const req = store.openCursor();
-    req.onsuccess = (e) => {
-      const cur = e.target.result;
-      if (cur) { out[cur.key] = cur.value; cur.continue(); }
-      else resolve(out);
-    };
-    req.onerror = () => resolve({});
-  });
-}
-
 function savePhoto(key, dataUrl) {
   photos[key] = dataUrl;
-  if (!db) return;
-  const tx = db.transaction(STORE, 'readwrite');
-  tx.objectStore(STORE).put(dataUrl, key);
 }
 
 function clearAllPhotos() {
   photos = {};
-  if (!db) return;
-  const tx = db.transaction(STORE, 'readwrite');
-  tx.objectStore(STORE).clear();
+}
+
+function clearLegacyStorage() {
+  try {
+    localStorage.removeItem(K_CAR);
+    localStorage.removeItem(K_MODE);
+  } catch (_) {}
+  try {
+    if (window.indexedDB) indexedDB.deleteDatabase(DB_NAME);
+  } catch (_) {}
 }
 
 function resizeImage(file) {
@@ -577,6 +553,30 @@ function drawCover(ctx, img, x, y, w, h) {
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
+// AFTER 영역 전용 매트 톤 보정: 블랙 플로어 상승 + 대비 완화 + 채도 다운 + 하이라이트 번짐 완화
+// (iOS·구형 웹뷰 호환을 위해 ctx.filter 대신 픽셀 연산으로 처리)
+function applyMatteTone(ctx, x, y, w, h) {
+  if (w <= 0 || h <= 0) return;
+  const imgData = ctx.getImageData(x, y, w, h);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let r = 10 + d[i] * 0.90;
+    let g = 10 + d[i + 1] * 0.90;
+    let b = 10 + d[i + 2] * 0.90;
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    r = lum + (r - lum) * 0.90;
+    g = lum + (g - lum) * 0.90;
+    b = lum + (b - lum) * 0.90;
+    r = r > 225 ? 225 + (r - 225) * 0.45 : r;
+    g = g > 225 ? 225 + (g - 225) * 0.45 : g;
+    b = b > 225 ? 225 + (b - 225) * 0.45 : b;
+    d[i] = r;
+    d[i + 1] = g;
+    d[i + 2] = b;
+  }
+  ctx.putImageData(imgData, x, y);
+}
+
 let lastCollageBlob = null;
 let lastCollageName = 'collage.jpg';
 
@@ -594,6 +594,7 @@ async function makeCollage(shot) {
   ctx.fillRect(0, 0, W, H);
   drawCover(ctx, bImg, 0, 0, halfW, H);
   drawCover(ctx, aImg, halfW + GAP, 0, halfW, H);
+  if (matteAfter) applyMatteTone(ctx, halfW + GAP, 0, halfW, H);
 
   function drawBadge(text, x, y, bg) {
     ctx.font = '700 26px Pretendard, sans-serif';
@@ -698,7 +699,7 @@ function render() {
           <input class="file-hidden" id="in_${shot.id}_before" type="file" accept="image/*" data-key="${shot.id}_before">
         </label>
         <label class="slot-btn" for="in_${shot.id}_after">
-          ${a ? `<img src="${a}" alt="후 사진">` : `${ICON_CAMERA}<span class="slot-empty-label">작업 후</span>`}
+          ${a ? `<img src="${a}" alt="후 사진"${matteAfter ? ' style="filter:brightness(1.03) contrast(0.90) saturate(0.90)"' : ''}>` : `${ICON_CAMERA}<span class="slot-empty-label">작업 후</span>`}
           <span class="slot-tag">AFTER</span>
           <input class="file-hidden" id="in_${shot.id}_after" type="file" accept="image/*" data-key="${shot.id}_after">
         </label>
@@ -746,18 +747,14 @@ document.getElementById('shotGrid').addEventListener('change', async (e) => {
 });
 
 const carInput = document.getElementById('carName');
-carInput.value = localStorage.getItem(K_CAR) || '';
-carInput.addEventListener('input', () => {
-  localStorage.setItem(K_CAR, carInput.value);
-});
+carInput.value = '';
 
 function setMode(m) {
-  localStorage.setItem(K_MODE, m);
   document.querySelectorAll('[data-mode]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.mode === m);
   });
 }
-setMode(localStorage.getItem(K_MODE) || 'pickup');
+setMode('pickup');
 document.querySelectorAll('[data-mode]').forEach(btn => {
   btn.addEventListener('click', () => setMode(btn.dataset.mode));
 });
@@ -769,27 +766,37 @@ waitOnlyBtn.addEventListener('click', () => {
   render();
 });
 
+const matteBtn = document.getElementById('matteBtn');
+matteBtn.addEventListener('click', () => {
+  matteAfter = !matteAfter;
+  matteBtn.classList.toggle('active', matteAfter);
+  render();
+});
+
 const resetBtn = document.getElementById('resetBtn');
 resetBtn.addEventListener('click', () => {
   if (!resetConfirm) {
     resetConfirm = true;
-    resetBtn.textContent = '한 번 더 누르면 초기화';
+    resetBtn.textContent = '한 번 더 누르면 비움';
     resetBtn.classList.add('btn-danger');
     clearTimeout(resetTimer);
     resetTimer = setTimeout(() => {
       resetConfirm = false;
-      resetBtn.textContent = '새 차량';
+      resetBtn.textContent = '전체 초기화';
       resetBtn.classList.remove('btn-danger');
-    }, 3000);
+    }, 4000);
     return;
   }
   resetConfirm = false;
   clearTimeout(resetTimer);
-  resetBtn.textContent = '새 차량';
+  resetBtn.textContent = '전체 초기화';
   resetBtn.classList.remove('btn-danger');
   carInput.value = '';
-  localStorage.setItem(K_CAR, '');
+  waitOnly = false;
+  waitOnlyBtn.classList.remove('active');
+  setMode('pickup');
   clearAllPhotos();
+  clearLegacyStorage();
   render();
 });
 
@@ -813,9 +820,11 @@ document.getElementById('shareBtn').addEventListener('click', async () => {
   }
 });
 
-(async () => {
-  db = await openDB();
-  photos = await loadAllPhotos();
+(function init() {
+  photos = {};
+  carInput.value = '';
+  setMode('pickup');
+  clearLegacyStorage();
   render();
 })();
 </script>
