@@ -509,8 +509,9 @@ function resizeImage(file) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const maxSide = 1400;
-      let w = img.width, h = img.height;
+      // 최대화질: 원본 비율 그대로 유지. 3000px 이하 원본은 리샘플링 없이 그대로(안전 상한 3000px)
+      const maxSide = 3000;
+      let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
       if (w > maxSide || h > maxSide) {
         if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
         else { w = Math.round(w * maxSide / h); h = maxSide; }
@@ -518,9 +519,11 @@ function resizeImage(file) {
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
       const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, w, h);
       URL.revokeObjectURL(url);
-      resolve(c.toDataURL('image/jpeg', 0.86));
+      resolve(c.toDataURL('image/jpeg', 0.96));
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -553,26 +556,81 @@ function drawCover(ctx, img, x, y, w, h) {
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
-// AFTER 영역 전용 매트 톤 보정: 블랙 플로어 상승 + 대비 완화 + 채도 다운 + 하이라이트 번짐 완화
+// AFTER 전용 "크리스프 선명 매트" — 검은차·흰차 실사 샘플 점검 후 선정 (2026-12-22)
+//  · 블랙 포인트(0)와 화이트 포인트(255)는 그대로 유지 → 검은차 뿌연 느낌 0, 흰차 칙칙함 0
+//  · 아주 약한 S-curve(+0.10)로 중간톤만 살짝 또렷하게
+//  · 하이라이트 글레어는 204 이후 t^1.45 로 부드럽게 눌러 번짐 완화 (255는 255 유지)
+//  · 채도 0.98 미세 정돈 + 루미넌스 언샤프(0.38, 코링 1.5)로 선명감 유지
 // (iOS·구형 웹뷰 호환을 위해 ctx.filter 대신 픽셀 연산으로 처리)
+const MATTE_LUT = (() => {
+  const lut = new Float32Array(256);
+  const K = 204 / 255;
+  for (let i = 0; i < 256; i++) {
+    const y0 = i / 255;
+    let y = y0 + 0.10 * y0 * (1 - y0) * (2 * y0 - 1);
+    if (y > K) y = K + (1 - K) * Math.pow((y - K) / (1 - K), 1.45);
+    lut[i] = i > 0 ? (y * 255) / i : 1;
+  }
+  return lut;
+})();
+
 function applyMatteTone(ctx, x, y, w, h) {
   if (w <= 0 || h <= 0) return;
-  const imgData = ctx.getImageData(x, y, w, h);
+  let imgData;
+  try { imgData = ctx.getImageData(x, y, w, h); } catch (_) { return; }
   const d = imgData.data;
-  for (let i = 0; i < d.length; i += 4) {
-    let r = 10 + d[i] * 0.90;
-    let g = 10 + d[i + 1] * 0.90;
-    let b = 10 + d[i + 2] * 0.90;
-    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    r = lum + (r - lum) * 0.90;
-    g = lum + (g - lum) * 0.90;
-    b = lum + (b - lum) * 0.90;
-    r = r > 225 ? 225 + (r - 225) * 0.45 : r;
-    g = g > 225 ? 225 + (g - 225) * 0.45 : g;
-    b = b > 225 ? 225 + (b - 225) * 0.45 : b;
-    d[i] = r;
-    d[i + 1] = g;
-    d[i + 2] = b;
+  const n = w * h;
+  const ybuf = new Float32Array(n);
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    const r0 = d[i], g0 = d[i + 1], b0 = d[i + 2];
+    const lum = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
+    const gain = MATTE_LUT[lum <= 0 ? 0 : lum >= 255 ? 255 : (lum + 0.5) | 0];
+    let r = r0 * gain, g = g0 * gain, b = b0 * gain;
+    const l2 = 0.299 * r + 0.587 * g + 0.114 * b;
+    r = l2 + (r - l2) * 0.98;
+    g = l2 + (g - l2) * 0.98;
+    b = l2 + (b - l2) * 0.98;
+    r = r < 0 ? 0 : r > 255 ? 255 : r;
+    g = g < 0 ? 0 : g > 255 ? 255 : g;
+    b = b < 0 ? 0 : b > 255 ? 255 : b;
+    d[i] = r; d[i + 1] = g; d[i + 2] = b;
+    ybuf[p] = 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+  // 루미넌스 언샤프: 분리형 5탭 [1,4,6,4,1]/16 블러 (σ≈1px)
+  const tmp = new Float32Array(n);
+  const blur = new Float32Array(n);
+  for (let row = 0; row < h; row++) {
+    const o = row * w;
+    for (let col = 0; col < w; col++) {
+      const c0 = ybuf[o + col];
+      const l1 = col > 0 ? ybuf[o + col - 1] : c0;
+      const l2 = col > 1 ? ybuf[o + col - 2] : l1;
+      const r1 = col < w - 1 ? ybuf[o + col + 1] : c0;
+      const r2 = col < w - 2 ? ybuf[o + col + 2] : r1;
+      tmp[o + col] = (l2 + 4 * l1 + 6 * c0 + 4 * r1 + r2) * 0.0625;
+    }
+  }
+  for (let col = 0; col < w; col++) {
+    for (let row = 0; row < h; row++) {
+      const c0 = tmp[row * w + col];
+      const u1 = row > 0 ? tmp[(row - 1) * w + col] : c0;
+      const u2 = row > 1 ? tmp[(row - 2) * w + col] : u1;
+      const d1 = row < h - 1 ? tmp[(row + 1) * w + col] : c0;
+      const d2 = row < h - 2 ? tmp[(row + 2) * w + col] : d1;
+      blur[row * w + col] = (u2 + 4 * u1 + 6 * c0 + 4 * d1 + d2) * 0.0625;
+    }
+  }
+  const AMT = 0.38, THR = 1.5;
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    let delta = ybuf[p] - blur[p];
+    if (delta > THR) delta -= THR;
+    else if (delta < -THR) delta += THR;
+    else continue;
+    delta *= AMT;
+    const r = d[i] + delta, g = d[i + 1] + delta, b = d[i + 2] + delta;
+    d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+    d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+    d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
   }
   ctx.putImageData(imgData, x, y);
 }
@@ -585,11 +643,14 @@ async function makeCollage(shot) {
   const aSrc = photos[shot.id + '_after'];
   if (!bSrc || !aSrc) return;
   const [bImg, aImg] = await Promise.all([loadImage(bSrc), loadImage(aSrc)]);
-  const W = 1280, H = 760, GAP = 10;
+  // 최대화질 콜라주: 2400×1425 (기존 1280×760의 약 2배) · 배지·워터마크도 2배 비례
+  const W = 2400, H = 1425, GAP = 16;
   const halfW = (W - GAP) / 2;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
   drawCover(ctx, bImg, 0, 0, halfW, H);
@@ -597,37 +658,37 @@ async function makeCollage(shot) {
   if (matteAfter) applyMatteTone(ctx, halfW + GAP, 0, halfW, H);
 
   function drawBadge(text, x, y, bg) {
-    ctx.font = '700 26px Pretendard, sans-serif';
+    ctx.font = '700 52px Pretendard, sans-serif';
     const tw = ctx.measureText(text).width;
-    const bw = tw + 34, bh = 46;
+    const bw = tw + 68, bh = 92;
     ctx.fillStyle = bg;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, 10);
+    if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, 20);
     else ctx.rect(x, y, bw, bh);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, x + 17, y + bh / 2 + 1);
+    ctx.fillText(text, x + 34, y + bh / 2 + 2);
   }
-  drawBadge('BEFORE', 24, 24, 'rgba(17,18,20,0.78)');
-  drawBadge('AFTER', halfW + GAP + 24, 24, 'rgba(22,163,74,0.92)');
+  drawBadge('BEFORE', 48, 48, 'rgba(17,18,20,0.78)');
+  drawBadge('AFTER', halfW + GAP + 48, 48, 'rgba(22,163,74,0.92)');
 
   const car = (document.getElementById('carName').value || '').trim();
   if (car) {
-    ctx.font = '600 22px Pretendard, sans-serif';
+    ctx.font = '600 44px Pretendard, sans-serif';
     const label = '세차를부탁해 · ' + car;
-    const lw = ctx.measureText(label).width + 32;
+    const lw = ctx.measureText(label).width + 64;
     ctx.fillStyle = 'rgba(17,18,20,0.68)';
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(W - lw - 20, H - 58, lw, 38, 10);
-    else ctx.rect(W - lw - 20, H - 58, lw, 38);
+    if (ctx.roundRect) ctx.roundRect(W - lw - 40, H - 116, lw, 76, 20);
+    else ctx.rect(W - lw - 40, H - 116, lw, 76);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, W - lw - 4, H - 38);
+    ctx.fillText(label, W - lw - 8, H - 76);
   }
 
-  const dataUrl = c.toDataURL('image/jpeg', 0.88);
+  const dataUrl = c.toDataURL('image/jpeg', 0.95);
   lastCollageName = `collage_${shot.id}.jpg`;
   const bin = atob(dataUrl.split(',')[1]);
   const arr = new Uint8Array(bin.length);
@@ -699,7 +760,7 @@ function render() {
           <input class="file-hidden" id="in_${shot.id}_before" type="file" accept="image/*" data-key="${shot.id}_before">
         </label>
         <label class="slot-btn" for="in_${shot.id}_after">
-          ${a ? `<img src="${a}" alt="후 사진"${matteAfter ? ' style="filter:brightness(1.03) contrast(0.90) saturate(0.90)"' : ''}>` : `${ICON_CAMERA}<span class="slot-empty-label">작업 후</span>`}
+          ${a ? `<img src="${a}" alt="후 사진"${matteAfter ? ' style="filter:contrast(1.02) saturate(0.98)"' : ''}>` : `${ICON_CAMERA}<span class="slot-empty-label">작업 후</span>`}
           <span class="slot-tag">AFTER</span>
           <input class="file-hidden" id="in_${shot.id}_after" type="file" accept="image/*" data-key="${shot.id}_after">
         </label>
