@@ -440,16 +440,15 @@
 
   <section class="grid" id="shotGrid"></section>
 
-  <div class="footer-note">열 때마다 자동으로 초기화돼요. 사진과 입력값은 저장되지 않고 바로 비워집니다.</div>
+  <div class="footer-note" id="footerNote">사진과 입력값은 이 기기(브라우저)에 자동 저장돼요. 다음 차량 작업 시 ‘전체 초기화’를 두 번 눌러 비우세요.</div>
 </div>
 
 <div class="modal" id="previewModal">
   <div class="modal-card">
     <img id="previewImg" alt="전후 콜라주 미리보기">
-    <p class="modal-hint">이미지를 길게 눌러 '사진 앱에 저장'하거나 아래 버튼을 누르세요.</p>
+    <p class="modal-hint">아래 버튼을 누르면 공유·저장 창이 열려요. 안 열리면 이미지를 길게 눌러 ‘사진 앱에 저장’해 주세요.</p>
     <div class="shot-actions modal-actions">
-      <button type="button" class="btn" id="shareBtn">공유 시트로 저장</button>
-      <a class="btn btn-sub" id="saveLink" download="collage.jpg" href="#">이미지 저장</a>
+      <a class="btn" id="shareBtn" download="collage.jpg">공유·저장하기</a>
       <button type="button" class="btn btn-sub" id="closeModalBtn">닫기</button>
     </div>
   </div>
@@ -476,9 +475,12 @@ const ICON_DOWNLOAD = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"
 
 const K_CAR = 'shotcheck_car_v1';
 const K_MODE = 'shotcheck_mode_v1';
+const K_WAIT = 'shotcheck_wait_v1';
+const K_MATTE = 'shotcheck_matte_v1';
 const DB_NAME = 'sechaboo_shotcheck_db';
+const STORE = 'photos';
 
-// 사진은 메모리에만 임시 보관한다(저장하지 않음). 열 때마다·초기화 시 비워진다.
+let db = null;
 let photos = {}; // key: `${id}_${side}` -> dataUrl
 let pendingTarget = null;
 let waitOnly = false;
@@ -486,22 +488,71 @@ let matteAfter = true;
 let resetConfirm = false;
 let resetTimer = null;
 
+function openDB() {
+  return new Promise((resolve) => {
+    if (!window.indexedDB) { resolve(null); return; }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(null);
+  });
+}
+
+function loadAllPhotos() {
+  return new Promise((resolve) => {
+    if (!db) { resolve({}); return; }
+    const tx = db.transaction(STORE, 'readonly');
+    const store = tx.objectStore(STORE);
+    const out = {};
+    const req = store.openCursor();
+    req.onsuccess = (e) => {
+      const cur = e.target.result;
+      if (cur) { out[cur.key] = cur.value; cur.continue(); }
+      else resolve(out);
+    };
+    req.onerror = () => resolve({});
+  });
+}
+
+function setFooterNote(msg) {
+  const el = document.getElementById('footerNote');
+  if (el) el.textContent = msg;
+}
+
 function savePhoto(key, dataUrl) {
   photos[key] = dataUrl;
+  return new Promise((resolve) => {
+    if (!db) {
+      setFooterNote('이 브라우저는 사진 자동 저장을 지원하지 않아 화면 닫기 전에 콜라주를 저장해 주세요.');
+      resolve(false);
+      return;
+    }
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(dataUrl, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => {
+        setFooterNote('사진 저장 공간이 부족해 자동 저장에 실패했어요. 작업 후 콜라주를 바로 저장해 주세요.');
+        resolve(false);
+      };
+    } catch (_) {
+      setFooterNote('사진 자동 저장에 실패했어요. 작업 후 콜라주를 바로 저장해 주세요.');
+      resolve(false);
+    }
+  });
 }
 
 function clearAllPhotos() {
   photos = {};
-}
-
-function clearLegacyStorage() {
-  try {
-    localStorage.removeItem(K_CAR);
-    localStorage.removeItem(K_MODE);
-  } catch (_) {}
-  try {
-    if (window.indexedDB) indexedDB.deleteDatabase(DB_NAME);
-  } catch (_) {}
+  if (db) {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).clear();
+    } catch (_) {}
+  }
 }
 
 function resizeImage(file) {
@@ -555,6 +606,10 @@ function drawCover(ctx, img, x, y, w, h) {
   }
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
+
+let lastCollageBlob = null;
+let lastCollageBlobUrl = null;
+let lastCollageName = 'collage.jpg';
 
 // AFTER 전용 "크리스프 선명 매트" — 검은차·흰차 실사 샘플 점검 후 선정 (2026-12-22)
 //  · 블랙 포인트(0)와 화이트 포인트(255)는 그대로 유지 → 검은차 뿌연 느낌 0, 흰차 칙칙함 0
@@ -635,9 +690,6 @@ function applyMatteTone(ctx, x, y, w, h) {
   ctx.putImageData(imgData, x, y);
 }
 
-let lastCollageBlob = null;
-let lastCollageName = 'collage.jpg';
-
 async function makeCollage(shot) {
   const bSrc = photos[shot.id + '_before'];
   const aSrc = photos[shot.id + '_after'];
@@ -694,13 +746,22 @@ async function makeCollage(shot) {
   const arr = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
   lastCollageBlob = new Blob([arr], { type: 'image/jpeg' });
+  if (lastCollageBlobUrl) {
+    try { URL.revokeObjectURL(lastCollageBlobUrl); } catch (_) {}
+    lastCollageBlobUrl = null;
+  }
+  const shareEl = document.getElementById('shareBtn');
+  if (shareEl) {
+    try {
+      lastCollageBlobUrl = URL.createObjectURL(lastCollageBlob);
+      shareEl.href = lastCollageBlobUrl;
+    } catch (_) {
+      shareEl.href = dataUrl;
+    }
+    shareEl.download = lastCollageName;
+  }
 
   document.getElementById('previewImg').src = dataUrl;
-  const saveLink = document.getElementById('saveLink');
-  saveLink.href = dataUrl;
-  saveLink.download = lastCollageName;
-  const shareBtn = document.getElementById('shareBtn');
-  shareBtn.style.display = navigator.share ? '' : 'none';
   document.getElementById('previewModal').classList.add('open');
 }
 
@@ -802,35 +863,52 @@ document.getElementById('shotGrid').addEventListener('change', async (e) => {
   if (!file || !key) return;
   try {
     const dataUrl = await resizeImage(file);
-    savePhoto(key, dataUrl);
+    await savePhoto(key, dataUrl);
     render();
   } catch (_) {}
 });
 
 const carInput = document.getElementById('carName');
-carInput.value = '';
+try { carInput.value = localStorage.getItem(K_CAR) || ''; } catch (_) {}
+carInput.addEventListener('input', () => {
+  try { localStorage.setItem(K_CAR, carInput.value); } catch (_) {}
+});
 
-function setMode(m) {
+function setMode(m, persist = false) {
   document.querySelectorAll('[data-mode]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.mode === m);
   });
+  if (persist) {
+    try { localStorage.setItem(K_MODE, m); } catch (_) {}
+  }
 }
-setMode('pickup');
+let savedMode = 'pickup';
+try { savedMode = localStorage.getItem(K_MODE) || 'pickup'; } catch (_) {}
+setMode(savedMode, false);
 document.querySelectorAll('[data-mode]').forEach(btn => {
-  btn.addEventListener('click', () => setMode(btn.dataset.mode));
+  btn.addEventListener('click', () => setMode(btn.dataset.mode, true));
 });
 
 const waitOnlyBtn = document.getElementById('waitOnlyBtn');
+try { waitOnly = localStorage.getItem(K_WAIT) === '1'; } catch (_) {}
+waitOnlyBtn.classList.toggle('active', waitOnly);
 waitOnlyBtn.addEventListener('click', () => {
   waitOnly = !waitOnly;
   waitOnlyBtn.classList.toggle('active', waitOnly);
+  try { localStorage.setItem(K_WAIT, waitOnly ? '1' : '0'); } catch (_) {}
   render();
 });
 
 const matteBtn = document.getElementById('matteBtn');
+try {
+  const sm = localStorage.getItem(K_MATTE);
+  if (sm !== null) matteAfter = sm === '1';
+} catch (_) {}
+matteBtn.classList.toggle('active', matteAfter);
 matteBtn.addEventListener('click', () => {
   matteAfter = !matteAfter;
   matteBtn.classList.toggle('active', matteAfter);
+  try { localStorage.setItem(K_MATTE, matteAfter ? '1' : '0'); } catch (_) {}
   render();
 });
 
@@ -855,9 +933,17 @@ resetBtn.addEventListener('click', () => {
   carInput.value = '';
   waitOnly = false;
   waitOnlyBtn.classList.remove('active');
-  setMode('pickup');
+  matteAfter = true;
+  matteBtn.classList.add('active');
+  setMode('pickup', false);
+  try {
+    localStorage.removeItem(K_CAR);
+    localStorage.removeItem(K_MODE);
+    localStorage.removeItem(K_WAIT);
+    localStorage.removeItem(K_MATTE);
+  } catch (_) {}
   clearAllPhotos();
-  clearLegacyStorage();
+  setFooterNote('사진과 입력값은 이 기기(브라우저)에 자동 저장돼요. 다음 차량 작업 시 ‘전체 초기화’를 두 번 눌러 비우세요.');
   render();
 });
 
@@ -867,25 +953,15 @@ document.getElementById('closeModalBtn').addEventListener('click', () => {
 document.getElementById('previewModal').addEventListener('click', (e) => {
   if (e.target.id === 'previewModal') e.target.classList.remove('open');
 });
-document.getElementById('shareBtn').addEventListener('click', async () => {
-  if (!lastCollageBlob) return;
-  const file = new File([lastCollageBlob], lastCollageName, { type: 'image/jpeg' });
-  const saveLink = document.getElementById('saveLink');
-  if (!navigator.share) { saveLink.click(); return; }
-  try {
-    if (navigator.canShare && !navigator.canShare({ files: [file] })) { saveLink.click(); return; }
-    await navigator.share({ files: [file], title: '세차를부탁해 전후 콜라주' });
-  } catch (err) {
-    // 사용자가 공유 시트를 닫은 경우(AbortError)를 뺀 실패는 파일 저장으로 대체
-    if (!err || err.name !== 'AbortError') saveLink.click();
-  }
-});
 
-(function init() {
-  photos = {};
-  carInput.value = '';
-  setMode('pickup');
-  clearLegacyStorage();
+(async () => {
+  db = await openDB();
+  if (db) {
+    photos = await loadAllPhotos();
+  } else {
+    photos = {};
+    setFooterNote('이 브라우저는 사진 자동 저장을 지원하지 않아 화면 닫기 전에 콜라주를 저장해 주세요.');
+  }
   render();
 })();
 </script>
